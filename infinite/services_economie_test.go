@@ -106,7 +106,8 @@ func TestFetchAsset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.PublicName != "Cliffhanger" || a.Description != "desc" || a.ImageURL != "https://blobs/x/images/thumbnail.png" {
+	if a.PublicName != "Cliffhanger" || a.Description != "desc" || a.ImageURL != "https://blobs/x/images/thumbnail.png" ||
+		a.HeroURL != "https://blobs/x/images/hero.jpg" {
 		t.Errorf("actif = %+v", a)
 	}
 	u, h := cap.derniere(t)
