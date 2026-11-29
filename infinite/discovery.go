@@ -63,6 +63,9 @@ type DiscoveryAsset struct {
 	Description string `json:"Description,omitempty"`
 	// ImageURL : URL CDN de la miniature (bloc Files : Prefix + chemin d'image) ; vide si aucune.
 	ImageURL string `json:"-"`
+	// HeroURL : URL CDN de la grande image de présentation (`hero`, à défaut `screenshot`) ; vide
+	// si l'actif n'en publie pas.
+	HeroURL string `json:"-"`
 }
 
 // MatchInfoAsset : la forme {AssetId, VersionId} d'un actif dans `MatchInfo`.
@@ -120,6 +123,7 @@ func (c *Client) FetchAsset(ctx context.Context, auth Auth, r RequeteActif) (*Di
 		PublicName:  DecodeLocalizedName(raw.PublicName),
 		Description: DecodeLocalizedName(raw.Description),
 		ImageURL:    BuildAssetImageURL(raw.Files.Prefix, raw.Files.FileRelativePaths),
+		HeroURL:     BuildAssetHeroURL(raw.Files.Prefix, raw.Files.FileRelativePaths),
 	}, nil
 }
 
@@ -157,24 +161,67 @@ func BuildAssetImageURL(prefix string, relPaths []string) string {
 		}
 		return ""
 	}
-	isImage := func(p string) bool {
-		return strings.HasSuffix(p, ".jpg") || strings.HasSuffix(p, ".jpeg") ||
-			strings.HasSuffix(p, ".png") || strings.HasSuffix(p, ".webp")
-	}
-	img := pick(func(p string) bool { return strings.Contains(p, "thumbnail") && isImage(p) })
+	img := pick(func(p string) bool { return strings.Contains(p, "thumbnail") && estCheminImage(p) })
 	if img == "" {
 		img = pick(func(p string) bool {
-			return (strings.Contains(p, "hero") || strings.Contains(p, "screenshot")) && isImage(p)
+			return (strings.Contains(p, "hero") || strings.Contains(p, "screenshot")) && estCheminImage(p)
 		})
 	}
 	if img == "" {
-		img = pick(isImage)
+		img = pick(estCheminImage)
 	}
 	if img == "" {
 		return ""
 	}
+	return joindrePrefixe(prefix, img)
+}
+
+// BuildAssetHeroURL construit l'URL CDN de la grande image de présentation d'un actif depuis son
+// bloc Files. Ne retient que les chemins d'image (.jpg/.jpeg/.png/.webp, casse et espaces
+// ignorés). Ordre : le premier chemin dont le nom contient « hero » ; à défaut, le chemin contenant
+// « screenshot » le plus petit dans l'ordre lexical (« screenshot1 » avant « screenshot2 ») ;
+// sinon "". Ne rend jamais la miniature ni une autre image : le repli sur la miniature est
+// l'affaire de l'appelant. "" aussi si le préfixe ou la liste est vide. Fonction pure.
+func BuildAssetHeroURL(prefix string, relPaths []string) string {
+	prefix = strings.TrimSpace(prefix)
+	if prefix == "" || len(relPaths) == 0 {
+		return ""
+	}
+	hero, capture := "", ""
+	for _, p := range relPaths {
+		p = strings.TrimSpace(p)
+		bas := strings.ToLower(p)
+		if !estCheminImage(bas) {
+			continue
+		}
+		if strings.Contains(bas, "hero") {
+			hero = p
+			break
+		}
+		if strings.Contains(bas, "screenshot") && (capture == "" || bas < strings.ToLower(capture)) {
+			capture = p
+		}
+	}
+	if hero == "" {
+		hero = capture
+	}
+	if hero == "" {
+		return ""
+	}
+	return joindrePrefixe(prefix, hero)
+}
+
+// estCheminImage dit si un chemin relatif (déjà en minuscules, espaces rognés) désigne une image
+// d'un format que le CDN sert : .jpg, .jpeg, .png ou .webp.
+func estCheminImage(p string) bool {
+	return strings.HasSuffix(p, ".jpg") || strings.HasSuffix(p, ".jpeg") ||
+		strings.HasSuffix(p, ".png") || strings.HasSuffix(p, ".webp")
+}
+
+// joindrePrefixe colle un chemin relatif au préfixe CDN, en ajoutant la barre finale si absente.
+func joindrePrefixe(prefix, chemin string) string {
 	if !strings.HasSuffix(prefix, "/") {
 		prefix += "/"
 	}
-	return prefix + img
+	return prefix + chemin
 }

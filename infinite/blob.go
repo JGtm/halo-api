@@ -2,7 +2,7 @@ package infinite
 
 // blob.go — téléchargement d'un blob du CDN des films (fragments, temps forts), reprise sur les
 // statuts du CDN et contrôle de la taille annoncée. Le CDN est public : aucun en-tête de jeton. Les octets rendus sont COMPRESSÉS ; la décompression est à
-// l'appelant.
+// l'appelant. La fonction sert aussi les images du stockage UGC (miniature, grande image d'une carte).
 
 import (
 	"context"
