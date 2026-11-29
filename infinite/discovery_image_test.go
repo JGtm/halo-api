@@ -65,11 +65,12 @@ func TestBuildAssetHeroURL(t *testing.T) {
 		paths  []string
 		want   string
 	}{
-		{"Streets", pfx + "/", []string{"map.mvar", "images/hero.png", "images/screenshot1.png", "images/screenshot2.png", "images/thumbnail.png"}, pfx + "/images/hero.png"},
-		{"Bazaar", pfx + "/", []string{"images/thumbnail.png", "images/screenshot1.png", "images/hero.png", "map.mvar"}, pfx + "/images/hero.png"},
-		{"Live Fire", pfx + "/", []string{"map.mvar", "images/hero.jpg", "images/screenshot1.jpg", "images/thumbnail.jpg"}, pfx + "/images/hero.jpg"},
-		{"Recharge", pfx + "/", []string{"map.mvar", "images/screenshot1.jpg", "images/hero.jpg", "images/thumbnail.jpg"}, pfx + "/images/hero.jpg"},
-		{"Aquarius", pfx + "/", []string{"map.mvar", "images/hero.png", "images/thumbnail.png"}, pfx + "/images/hero.png"},
+		// Listes réelles relevées le 2026-11-29 sur la page publique de chaque carte.
+		{"Streets", pfx + "/", []string{"images/hero.png", "images/thumbnail.png", "sgh_streets.mvar"}, pfx + "/images/hero.png"},
+		{"Bazaar", pfx + "/", []string{"ctf_bazaar.mvar", "images/hero.png", "images/thumbnail.png"}, pfx + "/images/hero.png"},
+		{"Live Fire", pfx + "/", []string{"images/hero.jpg", "images/screenshot1.jpg", "images/thumbnail.jpg", "map.mvar", "sgh_interlock.mvar"}, pfx + "/images/hero.jpg"},
+		{"Recharge", pfx + "/", []string{"images/hero.jpg", "images/screenshot1.jpg", "images/thumbnail.png", "sgh_blueprint.mvar"}, pfx + "/images/hero.jpg"},
+		{"Aquarius", pfx + "/", []string{"ctf_aquarius.mvar", "images/hero.png", "images/screenshot1.jpg", "images/thumbnail.png"}, pfx + "/images/hero.png"},
 		{"sans hero, screenshot le plus petit", pfx + "/", []string{"map.mvar", "images/screenshot2.jpg", "images/screenshot1.jpg", "images/thumbnail.jpg"}, pfx + "/images/screenshot1.jpg"},
 		{"hero prime sur screenshot", pfx + "/", []string{"images/screenshot1.jpg", "images/hero.jpg"}, pfx + "/images/hero.jpg"},
 		{"miniature seule", pfx + "/", []string{"map.mvar", "images/thumbnail.jpg"}, ""},
