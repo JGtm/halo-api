@@ -19,7 +19,9 @@ repository; versions are tagged `vX.Y.Z`.
   OAuth v2 refresh and authorization code, device code, gamertag -> xuid resolution.
 - `infinite`: Halo Infinite services (stats, service record, skill/CSR, career, customization,
   GameCMS, Discovery UGC (asset name, thumbnail URL and map hero image URL), film manifests and
-  compressed chunks, public CSR leaderboard pages).
+  compressed chunks, public CSR leaderboard pages). Match stats (`GetMatchStatsRaw`) and the
+  public customization document (`GetCustomizationPublicRaw`) are also readable as the raw
+  response bytes, untouched.
 - `halo5`: Halo 5 services (matches, carnage reports, events, profile renders).
 - `xboxlive`: Xbox Live achievements, one page per call.
 - `haloapitest`: test helper package (an `http.RoundTripper` request recorder). Like the rest,
@@ -39,7 +41,7 @@ repository; versions are tagged `vX.Y.Z`.
 ## Install
 
 ```
-go get github.com/JGtm/halo-api@v1.1.0
+go get github.com/JGtm/halo-api@v1.2.0
 ```
 
 Works from any Go module; no `replace` directive is needed.
