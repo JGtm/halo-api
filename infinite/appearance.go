@@ -8,7 +8,6 @@ package infinite
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -37,20 +36,40 @@ func (c *Client) GetCustomizationPublic(ctx context.Context, auth Auth, xuid str
 	return c.customization(ctx, auth, xuid, "/customization?view=public")
 }
 
+// GetCustomizationPublicRaw récupère la personnalisation d'un joueur par la même requête que
+// [Client.GetCustomizationPublic] (`/players/xuid(X)/customization?view=public`, [CleEconomy], pour
+// tout joueur), mêmes jetons, mêmes adresses, même politique de reprise et mêmes erreurs, mais rend
+// le corps de la réponse tel que le service l'a envoyé : le document entier (armures, armes, corps
+// du Spartan, apparence), sans décodage ni validation du JSON. Un `xuid` vide est refusé avant
+// toute requête.
+func (c *Client) GetCustomizationPublicRaw(ctx context.Context, auth Auth, xuid string) ([]byte, error) {
+	return c.octetsPersonnalisation(ctx, auth, xuid, "/customization?view=public", "GetCustomizationPublicRaw")
+}
+
 func (c *Client) customization(ctx context.Context, auth Auth, xuid, suffixe string) (*CustomizationAppearanceDTO, error) {
-	if strings.TrimSpace(xuid) == "" {
-		return nil, errors.New("fetchCustomizationAppearance: xuid vide")
-	}
-	endpoint := fmt.Sprintf("%s/players/xuid(%s)%s", c.endpoints.base(CleEconomy), url.PathEscape(xuid), suffixe)
-	body, err := c.get(ctx, requete{url: endpoint, auth: auth})
+	body, err := c.octetsPersonnalisation(ctx, auth, xuid, suffixe, "fetchCustomizationAppearance")
 	if err != nil {
-		return nil, fmt.Errorf("fetchCustomizationAppearance: %w", err)
+		return nil, err
 	}
 	dto, err := DecodeCustomizationAppearance(body)
 	if err != nil {
 		return nil, fmt.Errorf("fetchCustomizationAppearance decode: %w", err)
 	}
 	return dto, nil
+}
+
+// octetsPersonnalisation lit le corps de `GET /{jeu}/players/xuid(X){suffixe}` sur [CleEconomy] ;
+// `nom` préfixe les erreurs.
+func (c *Client) octetsPersonnalisation(ctx context.Context, auth Auth, xuid, suffixe, nom string) ([]byte, error) {
+	if strings.TrimSpace(xuid) == "" {
+		return nil, fmt.Errorf("%s: xuid vide", nom)
+	}
+	endpoint := fmt.Sprintf("%s/players/xuid(%s)%s", c.endpoints.base(CleEconomy), url.PathEscape(xuid), suffixe)
+	body, err := c.get(ctx, requete{url: endpoint, auth: auth})
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", nom, err)
+	}
+	return body, nil
 }
 
 // Clés JSON du bloc de personnalisation.

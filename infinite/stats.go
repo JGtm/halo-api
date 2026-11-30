@@ -101,19 +101,38 @@ func (c *Client) GetMatchHistory(ctx context.Context, auth Auth, p PageHistoriqu
 
 // GetMatchStats récupère les stats détaillées d'un match ([CleStats], avec `:443`) : le JSON brut.
 func (c *Client) GetMatchStats(ctx context.Context, auth Auth, matchID string) (map[string]any, error) {
-	if !rexUUID.MatchString(matchID) {
-		return nil, fmt.Errorf("GetMatchStats: matchID n'est pas un UUID valide %q", matchID)
-	}
-	endpoint := fmt.Sprintf("%s/matches/%s/stats", c.endpoints.base(CleStats), url.PathEscape(matchID))
-	body, err := c.get(ctx, requete{url: endpoint, auth: auth})
+	body, err := c.octetsStatsMatch(ctx, auth, matchID, "GetMatchStats")
 	if err != nil {
-		return nil, fmt.Errorf("GetMatchStats(%s): %w", matchID, err)
+		return nil, err
 	}
 	var result map[string]any
 	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, fmt.Errorf("GetMatchStats decode(%s): %w", matchID, err)
 	}
 	return result, nil
+}
+
+// GetMatchStatsRaw récupère les stats détaillées d'un match par la même requête que
+// [Client.GetMatchStats] ([CleStats], avec `:443`), mêmes jetons, mêmes adresses, même politique de
+// reprise et mêmes erreurs, mais rend le corps de la réponse tel que le service l'a envoyé : aucun
+// décodage, aucun réencodage, aucune validation du JSON. Pour l'appelant qui range ou relit le
+// document lui-même (la scène 3D lit ces octets). Un `matchID` qui n'est pas un UUID est refusé
+// avant toute requête.
+func (c *Client) GetMatchStatsRaw(ctx context.Context, auth Auth, matchID string) ([]byte, error) {
+	return c.octetsStatsMatch(ctx, auth, matchID, "GetMatchStatsRaw")
+}
+
+// octetsStatsMatch lit le corps de `GET /{jeu}/matches/{id}/stats` ; `nom` préfixe les erreurs.
+func (c *Client) octetsStatsMatch(ctx context.Context, auth Auth, matchID, nom string) ([]byte, error) {
+	if !rexUUID.MatchString(matchID) {
+		return nil, fmt.Errorf("%s: matchID n'est pas un UUID valide %q", nom, matchID)
+	}
+	endpoint := fmt.Sprintf("%s/matches/%s/stats", c.endpoints.base(CleStats), url.PathEscape(matchID))
+	body, err := c.get(ctx, requete{url: endpoint, auth: auth})
+	if err != nil {
+		return nil, fmt.Errorf("%s(%s): %w", nom, matchID, err)
+	}
+	return body, nil
 }
 
 // xuidArbitraire : `FetchMatchStats` interroge les stats par un joueur quelconque ; `MatchInfo` est

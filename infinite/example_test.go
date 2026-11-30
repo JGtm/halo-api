@@ -30,3 +30,22 @@ func ExampleClient_GetServiceRecord() {
 		fmt.Println(record.Wins, "wins in", record.MatchesCompleted, "matches")
 	}
 }
+
+// The raw reads return the service's response body untouched, for a caller that stores or forwards
+// the document itself. They share the typed reads' tokens, endpoints, retry policy and errors.
+func ExampleClient_GetMatchStatsRaw() {
+	client := infinite.New(&http.Client{Timeout: 20 * time.Second}, infinite.RetryProvider())
+	auth := infinite.Auth{Spartan: "<spartan token>"}
+
+	stats, err := client.GetMatchStatsRaw(context.Background(), auth, "b8c1b220-5ef4-4dee-9e92-77d3ff55d6d3")
+	if err != nil {
+		fmt.Println("read failed:", err)
+		return
+	}
+	customization, err := client.GetCustomizationPublicRaw(context.Background(), auth, "2535400000000000")
+	if err != nil {
+		fmt.Println("read failed:", err)
+		return
+	}
+	fmt.Println(len(stats), "bytes of match stats,", len(customization), "bytes of customization")
+}
