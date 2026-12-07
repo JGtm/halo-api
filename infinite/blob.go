@@ -57,6 +57,16 @@ type blobAttempt struct {
 // taille rend [*ErrChunkIncomplet], sans nouvelle tentative (un CDN qui sert un blob tronqué le
 // resservirait). 0 : aucun contrôle.
 func (c *Client) DownloadBlob(ctx context.Context, blobURL string, tailleAnnoncee int) (brut []byte, essais int, err error) {
+	return c.DownloadBlobLimite(ctx, blobURL, tailleAnnoncee, 0)
+}
+
+// DownloadBlobLimite est [Client.DownloadBlob] avec un plafond de lecture : `tailleMax` (> 0) est le
+// nombre maximal d'octets du corps ACCEPTÉ. Un `Content-Length` supérieur est refusé avant toute
+// lecture ; sans lui, la lecture s'arrête à `tailleMax`+1 octets, jamais le corps entier en mémoire.
+// Le dépassement rend [*BlobTropGrosError] (`errors.Is(err, ErrBlobTropGros)`), DÉFINITIF : aucune
+// nouvelle tentative (un CDN qui sert un blob démesuré le resservirait). `tailleMax` <= 0 : aucun
+// plafond, comportement de [Client.DownloadBlob].
+func (c *Client) DownloadBlobLimite(ctx context.Context, blobURL string, tailleAnnoncee int, tailleMax int64) (brut []byte, essais int, err error) {
 	if err := c.verifierGarde(ctx); err != nil {
 		return nil, 0, err
 	}
@@ -65,7 +75,7 @@ func (c *Client) DownloadBlob(ctx context.Context, blobURL string, tailleAnnonce
 	var lastErr error
 	revalider := false
 	for n := 0; n < c.retry.Essais; n++ {
-		at := c.fetchBlobOnce(ctx, blobURL, revalider)
+		at := c.fetchBlobOnce(ctx, blobURL, revalider, tailleMax)
 		switch {
 		case at.fatal:
 			return nil, n + 1, at.err
@@ -99,8 +109,8 @@ func (c *Client) DownloadBlob(ctx context.Context, blobURL string, tailleAnnonce
 }
 
 // fetchBlobOnce exécute UNE requête GET sur le CDN, sans jeton ; `revalider` pose
-// `Cache-Control: no-cache` (seulement après un 304).
-func (c *Client) fetchBlobOnce(ctx context.Context, blobURL string, revalider bool) blobAttempt {
+// `Cache-Control: no-cache` (seulement après un 304) ; `tailleMax` > 0 borne le corps lu.
+func (c *Client) fetchBlobOnce(ctx context.Context, blobURL string, revalider bool, tailleMax int64) blobAttempt {
 	if c.limiter != nil {
 		_ = c.limiter.Wait(ctx) // une fin de contexte fait échouer la requête qui suit
 	}
@@ -120,7 +130,14 @@ func (c *Client) fetchBlobOnce(ctx context.Context, blobURL string, revalider bo
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, drainBlobMax)) // drainage best-effort
 		return blobAttempt{status: resp.StatusCode, retryAfter: haloapi.ParseRetryAfter(resp.Header.Get("Retry-After"), time.Now())}
 	}
-	raw, err := io.ReadAll(resp.Body)
+	trop := blobAttempt{err: &BlobTropGrosError{URL: blobURL, Max: tailleMax}, fatal: true}
+	if tailleMax > 0 && resp.ContentLength > tailleMax {
+		return trop
+	}
+	raw, err := lireCorps(resp.Body, tailleMax)
+	if tailleMax > 0 && int64(len(raw)) > tailleMax {
+		return trop
+	}
 	if err != nil {
 		return blobAttempt{err: fmt.Errorf("downloadBlob read: %w", err)}
 	}
@@ -174,4 +191,13 @@ func appeler(f func()) {
 	if f != nil {
 		f()
 	}
+}
+
+// lireCorps lit le corps d'un blob : en entier si `tailleMax` <= 0, sinon au plus `tailleMax`+1
+// octets (le dernier suffit à l'appelant pour constater le dépassement).
+func lireCorps(r io.Reader, tailleMax int64) ([]byte, error) {
+	if tailleMax <= 0 {
+		return io.ReadAll(r)
+	}
+	return io.ReadAll(io.LimitReader(r, tailleMax+1))
 }

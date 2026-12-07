@@ -132,3 +132,22 @@ type ErreurLecture struct {
 func (e *ErreurLecture) Error() string { return fmt.Sprintf("lecture %s: %v", e.URL, e.Err) }
 
 func (e *ErreurLecture) Unwrap() error { return e.Err }
+
+// ErrBlobTropGros : sentinelle d'un blob du CDN plus gros que le plafond de lecture demandé à
+// [Client.DownloadBlobLimite]. Un [*BlobTropGrosError] est reconnu par `errors.Is(err, ErrBlobTropGros)`.
+// Ce n'est ni une absence ([IsNotFound]) ni un refus d'authentification ([IsAuthError]).
+var ErrBlobTropGros = errors.New("infinite: blob plus gros que le plafond de lecture")
+
+// BlobTropGrosError : le corps d'un blob dépasse `Max` octets (plafond de [Client.DownloadBlobLimite]).
+// La lecture s'est arrêtée au plafond ; aucun octet n'est rendu. Définitif : aucune nouvelle tentative.
+type BlobTropGrosError struct {
+	URL string
+	Max int64 // plafond demandé, en octets
+}
+
+func (e *BlobTropGrosError) Error() string {
+	return fmt.Sprintf("downloadBlob : corps de plus de %d octets : %s", e.Max, e.URL)
+}
+
+// Is reconnaît [ErrBlobTropGros].
+func (e *BlobTropGrosError) Is(target error) bool { return target == ErrBlobTropGros }
