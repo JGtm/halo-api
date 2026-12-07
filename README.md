@@ -41,7 +41,7 @@ repository; versions are tagged `vX.Y.Z`.
 ## Install
 
 ```
-go get github.com/JGtm/halo-api@v1.2.0
+go get github.com/JGtm/halo-api@v1.3.0
 ```
 
 Works from any Go module; no `replace` directive is needed.
