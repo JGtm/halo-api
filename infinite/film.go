@@ -20,6 +20,25 @@ import (
 // typiquement 10 à 30 fragments de 200 à 500 ms chacun ; le limiteur du client borne le flux).
 const FilmChunkParallelism = 8
 
+const (
+	// filmChunkMarge : octets tolérés au-delà de la taille annoncée avant de refuser la lecture d'un
+	// fragment. Un fragment d'une autre taille que l'annonce est de toute façon refusé
+	// ([ErrChunkIncomplet]) : la marge ne borne que la mémoire.
+	filmChunkMarge = 64 << 10
+	// filmChunkPlafondSansAnnonce : plafond de lecture d'un fragment dont le manifeste n'annonce
+	// aucune taille (`ChunkSize` à 0). Les fragments d'un film pèsent quelques Mo au plus.
+	filmChunkPlafondSansAnnonce = 32 << 20
+)
+
+// plafondFilmChunk rend le plafond de lecture d'un fragment : la taille annoncée plus la marge, ou
+// le plafond fixe quand rien n'est annoncé.
+func plafondFilmChunk(tailleAnnoncee int) int64 {
+	if tailleAnnoncee > 0 {
+		return int64(tailleAnnoncee) + filmChunkMarge
+	}
+	return filmChunkPlafondSansAnnonce
+}
+
 // FilmManifestDTO : la réponse brute de `GET /{jeu}/films/matches/{id}/spectate`.
 type FilmManifestDTO struct {
 	BlobStoragePathPrefix string `json:"BlobStoragePathPrefix"`
@@ -108,6 +127,8 @@ type FragmentBrut struct {
 
 // DownloadChunks télécharge en parallèle ([FilmChunkParallelism]) les fragments `chunks` du film
 // dont les blobs sont sous `blobPrefix`, et rend leurs octets compressés DANS L'ORDRE de `chunks`.
+// La lecture de chaque fragment est bornée à sa taille annoncée plus une marge (32 Mo quand rien n'est
+// annoncé) : un fragment plus gros rend [ErrBlobTropGros], définitif, sans nouvelle tentative.
 // La première erreur annule les téléchargements en cours et est rendue, préfixée par `appelant`,
 // l'index du fragment et `matchID`.
 func (c *Client) DownloadChunks(ctx context.Context, blobPrefix string, chunks []FilmChunkMetaDTO, appelant, matchID string) ([]FragmentBrut, error) {
@@ -116,7 +137,7 @@ func (c *Client) DownloadChunks(ctx context.Context, blobPrefix string, chunks [
 	eg.SetLimit(FilmChunkParallelism)
 	for i, ch := range chunks {
 		eg.Go(func() error {
-			brut, essais, err := c.DownloadBlob(egCtx, BuildChunkURL(blobPrefix, ch.FileRelativePath), ch.ChunkSize)
+			brut, essais, err := c.DownloadBlobLimite(egCtx, BuildChunkURL(blobPrefix, ch.FileRelativePath), ch.ChunkSize, plafondFilmChunk(ch.ChunkSize))
 			if err != nil {
 				return fmt.Errorf("%s chunk %d(%s): %w", appelant, ch.Index, matchID, err)
 			}
