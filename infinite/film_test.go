@@ -155,3 +155,37 @@ func TestDownloadChunks(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// TestDownloadChunks_LectureBornee : un fragment plus gros que sa taille annoncée plus la marge, ou que
+// le plafond fixe quand rien n'est annoncé, rend [ErrBlobTropGros] préfixé, sans nouvelle tentative.
+func TestDownloadChunks_LectureBornee(t *testing.T) {
+	for _, annonce := range []int{1000, 0} {
+		srv, requetes, ecrits := serveurCorpsLong(t, 200<<20, false)
+		c := New(srv.Client(), sansDelai(RetryHaloClient()))
+		chunks := []FilmChunkMetaDTO{{Index: 3, ChunkType: 2, FileRelativePath: "c", ChunkSize: annonce}}
+		_, err := c.DownloadChunks(context.Background(), srv.URL, chunks, "GetFilmChunks", matchTest)
+		var tg *BlobTropGrosError
+		if !errors.Is(err, ErrBlobTropGros) || !errors.As(err, &tg) || tg.Max != plafondFilmChunk(annonce) {
+			t.Fatalf("annonce=%d : err = %v", annonce, err)
+		}
+		if !strings.HasPrefix(err.Error(), "GetFilmChunks chunk 3("+matchTest+")") {
+			t.Errorf("annonce=%d : préfixe manquant : %v", annonce, err)
+		}
+		if requetes.Load() != 1 || ecrits.Load() >= 100<<20 {
+			t.Errorf("annonce=%d : requêtes=%d écrits=%d", annonce, requetes.Load(), ecrits.Load())
+		}
+		if IsFilmGoneErr(err) {
+			t.Errorf("annonce=%d : un fragment trop gros n'est pas un film perdu", annonce)
+		}
+	}
+}
+
+// TestDownloadChunks_SousLePlafond : un fragment de la taille annoncée passe.
+func TestDownloadChunks_SousLePlafond(t *testing.T) {
+	srv, _, _ := serveurCorpsLong(t, 8192, false)
+	c := New(srv.Client(), sansDelai(RetryHaloClient()))
+	out, err := c.DownloadChunks(context.Background(), srv.URL, []FilmChunkMetaDTO{{Index: 1, FileRelativePath: "c", ChunkSize: 8192}}, "x", matchTest)
+	if err != nil || len(out) != 1 || len(out[0].Brut) != 8192 {
+		t.Fatalf("out=%v err=%v", out, err)
+	}
+}

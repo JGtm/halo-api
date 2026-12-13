@@ -1,6 +1,6 @@
 module github.com/JGtm/halo-api
 
-go 1.26.11
+go 1.26.12
 
 require (
 	golang.org/x/sync v0.24.0
